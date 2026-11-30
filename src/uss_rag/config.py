@@ -20,6 +20,12 @@ EMBED_DIM = int(os.getenv("EMBED_DIM", "1024"))
 LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.1"))
 LLM_NUM_CTX = int(os.getenv("LLM_NUM_CTX", "8192"))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "2048"))
+# Tiempo que Ollama mantiene el modelo cargado sin uso (su valor por defecto es 5m).
+LLM_KEEP_ALIVE = os.getenv("LLM_KEEP_ALIVE", "30m")
+# Capas en GPU para el embedding de la PREGUNTA. 0 = CPU: en GPUs de 4 GB evita que Ollama
+# descargue el LLM para cargar bge-m3 en cada consulta. Vacío = lo decide Ollama.
+_embed_gpu = os.getenv("EMBED_QUERY_NUM_GPU", "").strip()
+EMBED_QUERY_NUM_GPU = int(_embed_gpu) if _embed_gpu else None
 
 # --- PostgreSQL + pgvector ---
 PG_DSN = os.getenv(

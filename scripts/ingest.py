@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from uss_rag import config, llm, pgstore  # noqa: E402
-from uss_rag.chunking import chunkear_pdf  # noqa: E402
+from uss_rag import config, llm, pgstore
+from uss_rag.chunking import chunkear_pdf
 
 
 async def main(args) -> None:

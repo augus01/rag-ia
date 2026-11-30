@@ -49,7 +49,7 @@ def construir_prompt(pregunta: str, fuentes: list[dict]) -> str:
 
 
 async def responder(pregunta: str, categoria: str | None = None, k: int = config.TOP_K) -> Respuesta:
-    q_emb = (await llm.embed([pregunta]))[0]
+    q_emb = (await llm.embed([pregunta], num_gpu=config.EMBED_QUERY_NUM_GPU))[0]
     with pgstore.conectar() as conn:
         fuentes = pgstore.busqueda_hibrida(conn, q_emb, pregunta, k=k, categoria=categoria)
         # Enrutamiento por taxonomía: si la pregunta apunta a una categoría, se agregan los

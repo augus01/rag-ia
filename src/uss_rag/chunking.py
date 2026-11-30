@@ -23,8 +23,8 @@ from .taxonomy import CATEGORIAS, asignar_categoria, tipo_documento
 MAX_CHARS = 2200   # ~550 tokens: cabe holgado en bge-m3 (8k) y en el contexto del LLM
 OVERLAP = 250
 
-RE_TITULO = re.compile(r"^T[ÍI]TULO\s+([IVXLC]+)\s*$", re.M)
-RE_ARTICULO = re.compile(r"(?m)^\s*Art[íi]culo\s+(\d+)\s*(?:°|º)?\s*(bis)?\s*\.?-", re.I)
+RE_TITULO = re.compile(r"^T[ÍI]TULO\s+([IVXLC]+)\s*$", re.MULTILINE)
+RE_ARTICULO = re.compile(r"(?m)^\s*Art[íi]culo\s+(\d+)\s*(?:°|º)?\s*(bis)?\s*\.?-", re.IGNORECASE)
 RE_MESES = re.compile(
     r"\b(ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE)\b"
 )
@@ -65,7 +65,7 @@ def limpiar_texto(texto: str) -> str:
     """Normaliza espacios, elimina números de página sueltos y ruido de PDF."""
     if not texto:
         return ""
-    texto = texto.replace("­", "").replace("​", "").replace("\xa0", " ")
+    texto = texto.replace("\u00ad", "").replace("\u200b", "").replace("\xa0", " ")
     texto = re.sub(r"(?m)^\s*\d{1,3}\s*$", "", texto)          # nº de página aislado
     texto = re.sub(r"(\w)-\n(\w)", r"\1\2", texto)              # palabras cortadas
     texto = re.sub(r"[ \t]+", " ", texto)

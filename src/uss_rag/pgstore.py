@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS {T}_meta ON {T} USING gin (metadata_json);
 
 
 def conectar() -> psycopg.Connection:
-    conn = psycopg.connect(config.PG_DSN, autocommit=False)
+    conn = psycopg.connect(config.PG_DSN, autocommit=False, connect_timeout=5)
     conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
     conn.commit()
     register_vector(conn)

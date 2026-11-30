@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asistente de Reglamentos USS</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --azul:#1f3864; --azul2:#2e6db4; --fondo:#f4f6fa; --borde:#d8dee9; --gris:#5b6474; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.55 "Segoe UI", system-ui, sans-serif; background:var(--fondo); color:#1c2230; }
+  header { background:var(--azul); color:#fff; padding:18px 16px; }
+  header div, main { max-width:820px; margin:0 auto; }
+  h1 { margin:0; font-size:1.35rem; }
+  header p { margin:4px 0 0; opacity:.85; font-size:.92rem; }
+  main { padding:20px 16px 48px; }
+  form { display:flex; gap:8px; }
+  input { flex:1; min-width:0; padding:12px 14px; font:inherit; border:1px solid var(--borde); border-radius:8px; }
+  button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--azul2); }
+  button:disabled { cursor:wait; opacity:.55; }
+  #enviar { background:var(--azul2); color:#fff; padding:0 22px; }
+  #ejemplos { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 20px; }
+  #ejemplos button { background:#fff; color:var(--azul); border-color:var(--borde); padding:6px 12px; font-size:.87rem; }
+  .aviso { border-radius:8px; padding:12px 14px; margin-bottom:16px; }
+  .error { background:#fdecec; border:1px solid #e5a3a3; color:#8a1c1c; }
+  .tarjeta { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:16px 18px; margin-bottom:12px; }
+  .tarjeta.vacia { background:#fff8e6; border-color:#ecd58f; }
+  #pregunta-hecha { font-weight:600; margin:0 0 8px; }
+  #texto { white-space:pre-wrap; margin:0; }
+  .meta { color:var(--gris); font-size:.82rem; margin:10px 0 0; }
+  h2 { font-size:1rem; margin:20px 0 8px; color:var(--azul); }
+  details { background:#fff; border:1px solid var(--borde); border-radius:8px; margin-bottom:8px; }
+  summary { cursor:pointer; padding:10px 14px; font-size:.9rem; overflow-wrap:anywhere; }
+  details p { margin:0; padding:0 14px 12px; font-size:.9rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+  details a { color:var(--azul2); }
+  details.otros { background:transparent; }
+  details.otros > div { padding:0 10px 2px; }
+  #cargando { display:flex; align-items:center; gap:10px; color:var(--gris); margin-bottom:16px; }
+  .giro { width:20px; height:20px; border:3px solid var(--borde); border-top-color:var(--azul2);
+          border-radius:50%; animation:g .8s linear infinite; }
+  @keyframes g { to { transform:rotate(360deg); } }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><div>
+  <h1>Asistente de Reglamentos USS</h1>
+  <p>Reglamento de Docencia de Pregrado, calendario académico 2026 y mallas de Ingeniería. Todo corre en este equipo.</p>
+</div></header>
+<main>
+  <div id="estado" class="aviso error" role="alert" hidden></div>
+  <form id="form">
+    <input id="pregunta" maxlength="500" autocomplete="off" aria-label="Tu pregunta"
+           placeholder="Escribe tu pregunta, por ejemplo: ¿cuál es la nota mínima para aprobar?" required minlength="3">
+    <button id="enviar" type="submit">Preguntar</button>
+  </form>
+  <div id="ejemplos" aria-label="Preguntas de ejemplo"></div>
+
+  <div id="cargando" role="status" hidden><span class="giro"></span><span id="reloj"></span></div>
+  <div id="error" class="aviso error" role="alert" hidden></div>
+
+  <section id="resultado" aria-live="polite" hidden>
+    <div id="tarjeta" class="tarjeta">
+      <p id="pregunta-hecha"></p>
+      <p id="texto"></p>
+      <p id="meta" class="meta"></p>
+    </div>
+    <div id="fuentes"></div>
+  </section>
+</main>
+<script>
+"use strict";
+// Probadas con qwen2.5:3b contra el PDF (ver demo.md). La última no tiene respuesta a propósito.
+const EJEMPLOS = [
+  "¿Cuántas veces tengo que reprobar un mismo curso para caer en causal de eliminación?",
+  "¿Cuántas veces puedo pedir permanencia si estoy en causal de eliminación?",
+  "¿Con qué nota se aprueba un ramo?",
+  "¿En qué plazo deben entregarme la nota de una evaluación?",
+  "¿Cuándo empiezan las clases del segundo semestre?",
+  "¿Cuántos semestres dura Ingeniería Civil Informática?",
+  "¿Cuál es el horario de atención del casino?"
+];
+const $ = id => document.getElementById(id);
+let reloj = null;
+
+// Todo el texto se inserta con textContent: nada del modelo o de los PDF se interpreta como HTML.
+function el(tag, texto, clase) {
+  const e = document.createElement(tag);
+  if (texto !== undefined) e.textContent = texto;
+  if (clase) e.className = clase;
+  return e;
+}
+
+function ocupado(si) {
+  $("enviar").disabled = si;
+  $("ejemplos").querySelectorAll("button").forEach(b => b.disabled = si);
+  $("cargando").hidden = !si;
+  clearInterval(reloj);
+  if (si) {
+    const t0 = Date.now();
+    const pintar = () => $("reloj").textContent =
+      "Buscando en los reglamentos y redactando… " + Math.round((Date.now() - t0) / 1000) + " s";
+    pintar();
+    reloj = setInterval(pintar, 1000);
+  }
+}
+
+function fuente(f) {
+  const d = el("details");
+  const partes = [f.documento, f.articulo || "sin artículo",
+                  f.paginas.length ? "pág. " + f.paginas.join(", ") + " del PDF" : "sin página"];
+  d.append(el("summary", "[" + f.n + "] " + partes.join(" | ")));
+  d.append(el("p", f.fragmento));
+  const pie = el("p", f.seccion + " · " + f.categoria + " · similitud " + f.similitud.toFixed(2), "meta");
+  if (f.url && f.url.startsWith("https://")) {
+    const a = el("a", "PDF oficial");
+    a.href = f.url + (f.paginas.length ? "#page=" + f.paginas[0] : "");
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    pie.append(" · ", a);
+  }
+  d.append(pie);
+  return d;
+}
+
+function mostrar(pregunta, r) {
+  $("pregunta-hecha").textContent = pregunta;
+  $("texto").textContent = r.respuesta;
+  $("tarjeta").classList.toggle("vacia", !r.encontrada);
+  $("meta").textContent = r.modelo + " · " + r.segundos + " s" +
+    (r.encontrada ? " · Verifica siempre la cita en el documento oficial." : "");
+
+  const cont = $("fuentes");
+  cont.replaceChildren();
+  const citadas = r.fuentes.filter(f => f.citada);
+  const otras = r.fuentes.filter(f => !f.citada);
+  if (citadas.length) {
+    cont.append(el("h2", "Citas"), ...citadas.map(fuente));
+  } else if (r.fuentes.length) {
+    cont.append(el("h2", "El modelo no marcó citas: revisa los fragmentos recuperados"));
+  }
+  if (otras.length) {
+    const d = el("details", undefined, "otros");
+    d.open = !citadas.length;
+    const dentro = el("div");
+    dentro.append(...otras.map(fuente));
+    d.append(el("summary", "Otros fragmentos recuperados, no citados (" + otras.length + ")"), dentro);
+    cont.append(d);
+  }
+  $("resultado").hidden = false;
+}
+
+async function preguntar(pregunta) {
+  if ($("enviar").disabled) return;
+  $("error").hidden = true;
+  $("resultado").hidden = true;
+  ocupado(true);
+  try {
+    const resp = await fetch("/api/preguntar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pregunta })
+    });
+    const datos = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(typeof datos.detail === "string" ? datos.detail : "La pregunta no es válida.");
+    }
+    mostrar(pregunta, datos);
+    $("estado").hidden = true;
+  } catch (e) {
+    $("error").textContent = e instanceof TypeError
+      ? "El servidor del asistente no responde. Vuelve a ejecutar iniciar.ps1."
+      : e.message;
+    $("error").hidden = false;
+  } finally {
+    ocupado(false);
+  }
+}
+
+for (const q of EJEMPLOS) {
+  const b = el("button", q);
+  b.type = "button";
+  b.addEventListener("click", () => { $("pregunta").value = q; preguntar(q); });
+  $("ejemplos").append(b);
+}
+$("form").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const q = $("pregunta").value.trim();
+  if (q.length >= 3) preguntar(q);
+});
+
+fetch("/api/salud").then(r => r.json()).then(s => {
+  const fallos = [s.base_datos, s.ollama].filter(x => !x.ok).map(x => x.detalle);
+  $("estado").textContent = fallos.join(" ");
+  $("estado").hidden = !fallos.length;
+}).catch(() => {});
+</script>
+</body>
+</html>

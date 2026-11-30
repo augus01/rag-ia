@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from uss_rag.taxonomy import CATEGORIAS  # noqa: E402
+from uss_rag.taxonomy import CATEGORIAS
 
 
 async def main(a) -> None:
